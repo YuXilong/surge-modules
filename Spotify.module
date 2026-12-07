@@ -17,12 +17,8 @@
 #    两端共用同一套下发结构 spotify.remote_config.ucs.proto.UcsResponseWrapper，
 #    且桌面端消费的属性名与 iOS 一致，因此同一份改写脚本对桌面端同样有效。
 #
-# 2) 为什么桌面端不能靠“拦广告 URL”：
-#    macOS 客户端的广告服务器地址是运行时动态下发的
-#    （spotify.ads.esperanto.proto.UpdateAdServerEndpointRequest），
-#    二进制里不存在任何固定的广告域名或广告路由（既无 ad-formation 也无 ads-fa），
-#    所以无法按固定 URL 规则拦截广告请求。
-#    => 必须依赖上面的 UCS 解锁，让客户端根本不进入广告流程。
+# 2) macOS 1.3.12.2781 的 HTTP 缓存记录了广告配置和赞助歌单请求，
+#    两者与正常接口共用 spclient.wg.spotify.com，按下方 URL 路径拦截。
 #
 # 3) 本模块相对原模块额外补强的桌面端拦截（二级保险）：
 #    · sponsored-recommendations.spotify.com 桌面端专有“赞助推荐”内嵌页
@@ -38,6 +34,9 @@
 #    必须完全退出 Spotify 并清理缓存（或重新登录）后才会重新拉取 UCS。
 #    可直接运行 scripts/reset-spotify-mac-state.sh 一键完成。
 # ===========================================================================
+
+[URL Rewrite]
+^https:\/\/spclient\.wg\.spotify\.com(?::443)?\/(?:ads\/v2\/config|sponsoredplaylist\/v1\/sponsored)(?:\?|$) _ reject
 
 [Header Rewrite]
 # 关闭协商缓存：否则 UCS 命中 if-none-match 直接返回 304，
