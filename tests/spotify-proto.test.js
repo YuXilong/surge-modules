@@ -42,14 +42,16 @@ assert(emptyAdsLine.includes('status-code=200'));
 assert(emptyAdsLine.includes('Content-Type:application/json'));
 assert(emptyAdsLine.includes('data-type=base64'));
 assert.deepEqual(JSON.parse(Buffer.from(emptyAdsLine.match(/ data="([^"]+)"/)[1], 'base64').toString()), { pod: {} });
-for (const host of ['spclient.wg.spotify.com', 'guc3-spclient.spotify.com']) {
-  assert(adRules.some(rule => rule.test('https://' + host + '/ad-logic/prefetch')));
+for (const host of ['spclient.wg.spotify.com', 'spclient.wg.spotify.com:443', 'guc3-spclient.spotify.com', 'guc3-spclient.spotify.com:443']) {
+  for (const endpoint of ['/ad-logic/prefetch', '/ad-logic/v3/config', '/ad-logic/v3/config?version=3']) {
+    assert(adRules.some(rule => rule.test('https://' + host + endpoint)), 'captured iOS ad logic request: ' + endpoint);
+  }
   for (const endpoint of ['/ads/v3/ads?slots=preroll', '/ads/v3/ads?slots=marquee']) {
     const url = 'https://' + host + endpoint;
     assert(!adRules.some(rule => rule.test(url)), 'ad delivery must return an empty pod instead of reject');
     assert(emptyAdsPattern.test(url), 'captured iOS ad request: ' + url);
   }
-  for (const endpoint of ['/extended-metadata/v0/extended-metadata', '/collection/v2/delta', '/playplay/v1/key/example', nebulaPath, '/ads/v3/ads-other']) {
+  for (const endpoint of ['/extended-metadata/v0/extended-metadata', '/collection/v2/delta', '/playplay/v1/key/example', nebulaPath, '/ads/v3/ads-other', '/ad-logic/v3/config-other', '/ad-logic/v3/config/other']) {
     const url = 'https://' + host + endpoint;
     assert(!adRules.some(rule => rule.test(url)), 'business endpoint: ' + url);
     assert(!emptyAdsPattern.test(url), 'business endpoint: ' + url);
