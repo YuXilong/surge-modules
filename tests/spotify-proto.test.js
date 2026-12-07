@@ -13,6 +13,8 @@ const attributes = {
   catalogue: { stringValue: 'free' },
   ads: { boolValue: true },
   'player-license': { stringValue: 'on-demand' },
+  'ab-ad-player-targeting': { boolValue: true },
+  'ad-session-persistence': { boolValue: true },
   'high-bitrate': { boolValue: false },
   'audio-quality': { stringValue: '0' },
   'future-server-attribute': { stringValue: 'keep' },
@@ -62,8 +64,12 @@ for (const accountAttributes of [attributes, {
   ...attributes,
   type: { stringValue: 'premium' },
   catalogue: { stringValue: 'premium' },
+  product: { stringValue: 'premium' },
   ads: { boolValue: false },
   'player-license': { stringValue: 'premium' },
+  'player-license-v2': { stringValue: 'premium' },
+  'ab-ad-player-targeting': { boolValue: false },
+  'ad-session-persistence': { boolValue: false },
   'high-bitrate': { boolValue: true },
   'audio-quality': { stringValue: '1' },
 }]) {
@@ -89,8 +95,12 @@ for (const accountAttributes of [attributes, {
     const output = readAttributes(type.decode(calls[0].body));
     assert.equal(output.type.stringValue, 'premium');
     assert.equal(output.catalogue.stringValue, 'premium');
+    assert.equal(output.product?.stringValue, 'premium', 'align the product identifier with the account type');
     assert.equal(output.ads.boolValue, false);
-    assert.equal(output['player-license'].stringValue, accountAttributes['player-license'].stringValue, 'preserve the server playback license');
+    assert.equal(output['player-license'].stringValue, 'premium', 'align the player license with the account type');
+    assert.equal(output['player-license-v2']?.stringValue, 'premium', 'align the v2 player license even when absent from the response');
+    assert.equal(output['ab-ad-player-targeting'].boolValue, false, 'disable the captured ad targeting state');
+    assert.equal(output['ad-session-persistence'].boolValue, false, 'disable the captured persistent ad session state');
     assert.equal(output['high-bitrate'].boolValue, accountAttributes['high-bitrate'].boolValue, 'preserve the server bitrate capability');
     assert.equal(output['audio-quality'].stringValue, accountAttributes['audio-quality'].stringValue, 'preserve the server audio quality capability');
     assert.equal(output['future-server-attribute'].stringValue, 'keep');
