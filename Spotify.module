@@ -21,6 +21,7 @@
 # 2) 广告接口与正常播放共用 spclient 主机，按下方 URL 路径拦截。
 #    iOS 9.2.4 同时使用 spclient.wg.spotify.com 和区域 spclient 节点，
 #    投放请求包含 ads/v3/ads?slots=preroll 和 slots=marquee。
+#    投放接口返回实测的空 pod，结束广告检查，避免拒绝连接后反复重试。
 #
 # 3) 本模块相对原模块额外补强的桌面端拦截（二级保险）：
 #    · sponsored-recommendations.spotify.com 桌面端专有“赞助推荐”内嵌页
@@ -41,8 +42,12 @@
 
 [URL Rewrite]
 ^https:\/\/spclient\.wg\.spotify\.com(?::443)?\/(?:ads\/v2\/config|sponsoredplaylist\/v1\/sponsored)(?:\?|$) _ reject
-# iOS 与桌面端共用的广告预取及投放接口。
-^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/(?:ad-logic\/prefetch|ads\/v3\/ads)(?:\?|$) _ reject
+# iOS 与桌面端共用的广告预取接口。
+^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/ad-logic\/prefetch(?:\?|$) _ reject
+
+[Map Local]
+# 实测无广告响应为 HTTP 200 {"pod":{}}，Base64 内联保存该正文。
+^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/ads\/v3\/ads(?:\?|$) data-type=base64 data="eyJwb2QiOnt9fQ==" status-code=200 header="Content-Type:application/json"
 
 [Header Rewrite]
 # 关闭协商缓存：否则账户接口命中 if-none-match 直接返回 304，
