@@ -37,6 +37,8 @@
 
 [URL Rewrite]
 ^https:\/\/spclient\.wg\.spotify\.com(?::443)?\/(?:ads\/v2\/config|sponsoredplaylist\/v1\/sponsored)(?:\?|$) _ reject
+# 桌面端在区域 spclient 节点上单独预取广告。
+^https:\/\/[a-z0-9-]+-spclient\.spotify\.com(?::443)?\/ad-logic\/prefetch(?:\?|$) _ reject
 
 [Header Rewrite]
 # 关闭协商缓存：否则 UCS 命中 if-none-match 直接返回 304，
