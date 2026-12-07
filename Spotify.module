@@ -1,21 +1,21 @@
 #!name=Spotify 解锁 Premium & 去广告（iOS / iPadOS / macOS）
-#!desc=改写 UCS 账户属性以部分解锁 Premium 并去除广告；已针对 macOS 桌面端补全广告与归因域名拦截。macOS 首次启用后需完全退出并清理缓存。
+#!desc=改写 UCS / Nebula 账户属性以部分解锁 Premium 并去除广告。适配 macOS 1.3.12 的 Nebula GET 接口，并拦截广告配置、预取及投放请求。更新后重新登录以刷新账户属性。
 #!author=surge-modules
 #!homepage=https://github.com/YuXilong/surge-modules
 
 # ===========================================================================
 # 原理与 macOS 适配说明
-# 以下结论基于本机 Spotify for macOS 1.3.1.234 (g59d6bf59) 的二进制与
-# Resources/Apps/xpui.spa 实测得出。
+# 域名规则来自 macOS 1.3.1.234 的客户端资源，账户接口适配来自
+# macOS 1.3.12.2781 的重新登录抓包。
 #
-# 1) 核心解锁：MITM spclient，改写 UCS (user-customization-service) 响应里的
+# 1) 核心解锁：MITM spclient，改写 UCS / Nebula 响应里的
 #    账户属性（type / catalogue / player-license / ads / high-bitrate /
 #    unrestricted / name / financial-product ...）为 premium。
 #      · iOS / iPadOS : bootstrap/v1/bootstrap + user-customization-service/v1/customize
-#      · macOS        : 仅 user-customization-service/v1/customize
-#                       （桌面端二进制中不存在 bootstrap/v1/bootstrap 调用）
-#    两端共用同一套下发结构 spotify.remote_config.ucs.proto.UcsResponseWrapper，
-#    且桌面端消费的属性名与 iOS 一致，因此同一份改写脚本对桌面端同样有效。
+#      · macOS 1.3.12 : GET nebula/v1/configuration/attributes
+#
+#    Nebula 直接返回 AccountAttributesResponse，旧接口使用 UCS / Bootstrap
+#    包装结构。三者复用账户属性改写函数。
 #
 # 2) macOS 1.3.12.2781 的 HTTP 缓存记录了广告配置和赞助歌单请求，
 #    两者与正常接口共用 spclient.wg.spotify.com，按下方 URL 路径拦截。
@@ -31,19 +31,19 @@
 #    macOS 会把产品状态持久化到
 #    ~/Library/Application Support/Spotify/PersistentCache/offline.bnk，
 #    该缓存里能看到 <ads>1</ads> / <catalogue>free</catalogue> 等旧值。
-#    必须完全退出 Spotify 并清理缓存（或重新登录）后才会重新拉取 UCS。
+#    更新后重新登录可重新请求 Nebula 账户属性，完全退出 App 不一定会刷新。
 #    可直接运行 scripts/reset-spotify-mac-state.sh 一键完成。
 # ===========================================================================
 
 [URL Rewrite]
 ^https:\/\/spclient\.wg\.spotify\.com(?::443)?\/(?:ads\/v2\/config|sponsoredplaylist\/v1\/sponsored)(?:\?|$) _ reject
-# 桌面端在区域 spclient 节点上单独预取广告。
-^https:\/\/[a-z0-9-]+-spclient\.spotify\.com(?::443)?\/ad-logic\/prefetch(?:\?|$) _ reject
+# 桌面端通过区域 spclient 节点预取和请求广告。
+^https:\/\/[a-z0-9-]+-spclient\.spotify\.com(?::443)?\/(?:ad-logic\/prefetch|ads\/v3\/ads)(?:\?|$) _ reject
 
 [Header Rewrite]
-# 关闭协商缓存：否则 UCS 命中 if-none-match 直接返回 304，
+# 关闭协商缓存：否则账户接口命中 if-none-match 直接返回 304，
 # 脚本在 http-response 阶段拿不到响应体，改写静默失效。
-http-request ^https:\/\/spclient\.wg\.spotify\.com\/user-customization-service\/v1\/customize$ header-del if-none-match
+http-request ^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/(?:user-customization-service\/v1\/customize|nebula\/v1\/configuration\/attributes)(?:\?[^#]*)?$ header-del if-none-match
 
 [Rule]
 # ---- Spotify 广告与归因端点（精确匹配，避免误伤播放/图片 CDN） ----
@@ -70,15 +70,15 @@ DOMAIN,ads-fa.spotify.com,REJECT
 [Script]
 # 脚本已 vendor 到本仓库 js/ 目录，不再运行时依赖上游 app2smile/rules，
 # 上游删库也不影响本模块（来源与版本见 js/NOTICE.md）。
-# 走 jsDelivr 是因为国内拉取 raw.githubusercontent.com 不稳定；
+# spotify-json 走 jsDelivr 是因为国内拉取 raw.githubusercontent.com 不稳定。
 # 若 jsDelivr 不可达，把 fastly.jsdelivr.net/gh/YuXilong/surge-modules@main
 # 换成 raw.githubusercontent.com/YuXilong/surge-modules/main 即可。
 #
 # artist / album 列表解锁：把移动端 platform 参数改写为 ipad。
 # iOS 专用；macOS 不会命中该路径，无副作用。
 spotify-json = type=http-request,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/(artistview\/v1\/artist|album-entity-view\/v2\/album)\/,requires-body=0,script-path=https://fastly.jsdelivr.net/gh/YuXilong/surge-modules@main/js/spotify-json.js
-# UCS 账户属性改写：iOS(bootstrap + customize) 与 macOS(customize) 共用同一分支。
-spotify-proto = type=http-response,pattern=^https:\/\/(spclient\.wg\.spotify\.com|.*-spclient\.spotify\.com(:443)?)\/(bootstrap\/v1\/bootstrap|user-customization-service\/v1\/customize)$,requires-body=1,binary-body-mode=1,max-size=0,script-path=https://fastly.jsdelivr.net/gh/YuXilong/surge-modules@main/js/spotify-proto.js,script-update-interval=0
+# 账户脚本使用带版本参数的 raw 地址，更新模块时重新下载脚本。
+spotify-proto = type=http-response,pattern=^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/(?:bootstrap\/v1\/bootstrap|user-customization-service\/v1\/customize|nebula\/v1\/configuration\/attributes)(?:\?[^#]*)?$,requires-body=1,binary-body-mode=1,max-size=0,script-path=https://raw.githubusercontent.com/YuXilong/surge-modules/main/js/spotify-proto.js?v=20261207-nebula,script-update-interval=0
 
 [MITM]
 hostname = %APPEND% spclient.wg.spotify.com, *spclient.spotify.com
