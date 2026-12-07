@@ -13,6 +13,8 @@ const attributes = {
   catalogue: { stringValue: 'free' },
   ads: { boolValue: true },
   'player-license': { stringValue: 'on-demand' },
+  'high-bitrate': { boolValue: false },
+  'audio-quality': { stringValue: '0' },
   'future-server-attribute': { stringValue: 'keep' },
 };
 const nebulaPath = '/nebula/v1/configuration/attributes';
@@ -44,7 +46,7 @@ for (const host of ['spclient.wg.spotify.com', 'guc3-spclient.spotify.com']) {
   assert(adRules.some(rule => rule.test('https://' + host + '/ad-logic/prefetch')));
   for (const endpoint of ['/ads/v3/ads?slots=preroll', '/ads/v3/ads?slots=marquee']) {
     const url = 'https://' + host + endpoint;
-    assert(!adRules.some(rule => rule.test(url)), 'rejecting ad delivery stalls iOS playback');
+    assert(!adRules.some(rule => rule.test(url)), 'ad delivery must return an empty pod instead of reject');
     assert(emptyAdsPattern.test(url), 'captured iOS ad request: ' + url);
   }
   for (const endpoint of ['/extended-metadata/v0/extended-metadata', '/collection/v2/delta', '/playplay/v1/key/example', nebulaPath, '/ads/v3/ads-other']) {
@@ -54,29 +56,42 @@ for (const host of ['spclient.wg.spotify.com', 'guc3-spclient.spotify.com']) {
   }
 }
 
-const cases = [
-  ['GET', nebulaPath, 'AccountAttributesResponse', { accountAttributes: attributes }, result => result.accountAttributes],
-  ['POST', '/user-customization-service/v1/customize', 'UcsResponseWrapper', { success: { accountAttributesSuccess: { accountAttributes: attributes } } }, result => result.success.accountAttributesSuccess.accountAttributes],
-  ['POST', '/bootstrap/v1/bootstrap', 'BootstrapResponse', { ucsResponseV0: { success: { customization: { success: { accountAttributesSuccess: { accountAttributes: attributes } } } } } }, result => result.ucsResponseV0.success.customization.success.accountAttributesSuccess.accountAttributes],
-];
-for (const [method, path, typeName, message, readAttributes] of cases) {
-  const url = 'https://spclient.wg.spotify.com' + path;
-  assert(scriptPattern.test(url));
-  const type = schema.lookupType(typeName);
-  const calls = [];
-  vm.runInNewContext(source, {
-    Uint8Array, Buffer,
-    $request: { url, method },
-    $response: { status: 200, body: type.encode(message).finish() },
-    $done: result => calls.push(result),
-    $notification: { post() { assert.fail('unexpected route'); } },
-    console: { log() {} },
-  });
-  assert.equal(calls.length, 1);
-  const output = readAttributes(type.decode(calls[0].body));
-  assert.equal(output.type.stringValue, 'premium');
-  assert.equal(output.catalogue.stringValue, 'premium');
-  assert.equal(output.ads.boolValue, false);
-  assert.equal(output['future-server-attribute'].stringValue, 'keep');
+for (const accountAttributes of [attributes, {
+  ...attributes,
+  type: { stringValue: 'premium' },
+  catalogue: { stringValue: 'premium' },
+  ads: { boolValue: false },
+  'player-license': { stringValue: 'premium' },
+  'high-bitrate': { boolValue: true },
+  'audio-quality': { stringValue: '1' },
+}]) {
+  const cases = [
+    ['GET', nebulaPath, 'AccountAttributesResponse', { accountAttributes }, result => result.accountAttributes],
+    ['POST', '/user-customization-service/v1/customize', 'UcsResponseWrapper', { success: { accountAttributesSuccess: { accountAttributes } } }, result => result.success.accountAttributesSuccess.accountAttributes],
+    ['POST', '/bootstrap/v1/bootstrap', 'BootstrapResponse', { ucsResponseV0: { success: { customization: { success: { accountAttributesSuccess: { accountAttributes } } } } } }, result => result.ucsResponseV0.success.customization.success.accountAttributesSuccess.accountAttributes],
+  ];
+  for (const [method, path, typeName, message, readAttributes] of cases) {
+    const url = 'https://spclient.wg.spotify.com' + path;
+    assert(scriptPattern.test(url));
+    const type = schema.lookupType(typeName);
+    const calls = [];
+    vm.runInNewContext(source, {
+      Uint8Array, Buffer,
+      $request: { url, method },
+      $response: { status: 200, body: type.encode(message).finish() },
+      $done: result => calls.push(result),
+      $notification: { post() { assert.fail('unexpected route'); } },
+      console: { log() {} },
+    });
+    assert.equal(calls.length, 1);
+    const output = readAttributes(type.decode(calls[0].body));
+    assert.equal(output.type.stringValue, 'premium');
+    assert.equal(output.catalogue.stringValue, 'premium');
+    assert.equal(output.ads.boolValue, false);
+    assert.equal(output['player-license'].stringValue, accountAttributes['player-license'].stringValue, 'preserve the server playback license');
+    assert.equal(output['high-bitrate'].boolValue, accountAttributes['high-bitrate'].boolValue, 'preserve the server bitrate capability');
+    assert.equal(output['audio-quality'].stringValue, accountAttributes['audio-quality'].stringValue, 'preserve the server audio quality capability');
+    assert.equal(output['future-server-attribute'].stringValue, 'keep');
+  }
 }
-console.log('PASS: Nebula GET routing, cache headers, account rewrite, legacy formats and captured iOS ad URLs');
+console.log('PASS: Nebula GET routing, cache headers, account rewrite, playback capabilities, legacy formats and captured iOS ad URLs');

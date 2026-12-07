@@ -19,7 +19,8 @@
 | `spotify-proto.js` | `e2c6f341eff294ce863658b95a490143183314b9` | 2026-02-25 | `2026-02-25` | `2e6850e888d092905c766f0bbedc4b4afb9a712330970cc1265105d7fb4995d0` |
 
 `spotify-proto.js` 已于 2026-12-07 在该基线上增加 Nebula GET 接口适配，版本标记为
-`2026-12-07-nebula`，复用原有 `AccountAttributesResponse` 定义和账户属性改写函数。
+`2026-12-07-playback-capabilities`，复用原有 `AccountAttributesResponse` 定义和账户属性改写函数，
+并保留服务器原有的 `high-bitrate`、`audio-quality`、`player-license`，不再随账户显示一并改写。
 上表 SHA256 对应上游基线。使用更新脚本覆盖文件后，需要重新应用本地适配并运行
 `node tests/spotify-proto.test.js`。
 
