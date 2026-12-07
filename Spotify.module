@@ -1,24 +1,26 @@
 #!name=Spotify 解锁 Premium & 去广告（iOS / iPadOS / macOS）
-#!desc=改写 UCS / Nebula 账户属性以部分解锁 Premium 并去除广告。适配 macOS 1.3.12 的 Nebula GET 接口，并拦截广告配置、预取及投放请求。更新模块后完全退出 Spotify 再打开，等待账户刷新，本机实测约 30 秒。
+#!desc=兼容 Surge / Shadowrocket。改写 UCS / Nebula 账户属性以部分解锁 Premium 并去除广告。覆盖 iOS 与 macOS 的广告配置、预取及投放请求。更新模块后完全退出 Spotify 再打开，等待账户刷新，macOS 本机实测约 30 秒。
 #!author=surge-modules
 #!homepage=https://github.com/YuXilong/surge-modules
 
 # ===========================================================================
-# 原理与 macOS 适配说明
+# 原理与接口适配说明
 # 域名规则来自 macOS 1.3.1.234 的客户端资源，账户接口适配来自
-# macOS 1.3.12.2781 的重新登录及冷启动抓包。
+# macOS 1.3.12.2781 的重新登录及冷启动抓包，以及 iOS 9.2.4 的小火箭日志。
 #
 # 1) 核心解锁：MITM spclient，改写 UCS / Nebula 响应里的
 #    账户属性（type / catalogue / player-license / ads / high-bitrate /
 #    unrestricted / name / financial-product ...）为 premium。
-#      · iOS / iPadOS : bootstrap/v1/bootstrap + user-customization-service/v1/customize
+#      · iOS 9.2.4   : GET nebula/v1/configuration/attributes
 #      · macOS 1.3.12 : GET nebula/v1/configuration/attributes
+#      · 旧版        : bootstrap/v1/bootstrap + user-customization-service/v1/customize
 #
 #    Nebula 直接返回 AccountAttributesResponse，旧接口使用 UCS / Bootstrap
 #    包装结构。三者复用账户属性改写函数。
 #
-# 2) macOS 1.3.12.2781 的 HTTP 缓存记录了广告配置和赞助歌单请求，
-#    两者与正常接口共用 spclient.wg.spotify.com，按下方 URL 路径拦截。
+# 2) 广告接口与正常播放共用 spclient 主机，按下方 URL 路径拦截。
+#    iOS 9.2.4 同时使用 spclient.wg.spotify.com 和区域 spclient 节点，
+#    投放请求包含 ads/v3/ads?slots=preroll 和 slots=marquee。
 #
 # 3) 本模块相对原模块额外补强的桌面端拦截（二级保险）：
 #    · sponsored-recommendations.spotify.com 桌面端专有“赞助推荐”内嵌页
@@ -39,8 +41,8 @@
 
 [URL Rewrite]
 ^https:\/\/spclient\.wg\.spotify\.com(?::443)?\/(?:ads\/v2\/config|sponsoredplaylist\/v1\/sponsored)(?:\?|$) _ reject
-# 桌面端通过区域 spclient 节点预取和请求广告。
-^https:\/\/[a-z0-9-]+-spclient\.spotify\.com(?::443)?\/(?:ad-logic\/prefetch|ads\/v3\/ads)(?:\?|$) _ reject
+# iOS 与桌面端共用的广告预取及投放接口。
+^https:\/\/(?:spclient\.wg\.spotify\.com|[a-z0-9-]+-spclient\.spotify\.com)(?::443)?\/(?:ad-logic\/prefetch|ads\/v3\/ads)(?:\?|$) _ reject
 
 [Header Rewrite]
 # 关闭协商缓存：否则账户接口命中 if-none-match 直接返回 304，

@@ -2,7 +2,7 @@
 
 在客户端中选择「从 URL 安装」，复制对应地址。代码块右上角可一键复制。
 
-### Spotify
+### Spotify（Surge / Shadowrocket）
 
 ```text
 https://raw.githubusercontent.com/YuXilong/surge-modules/main/Spotify.module

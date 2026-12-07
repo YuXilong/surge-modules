@@ -29,6 +29,18 @@ for (const url of [
   'https://guc3-spclient.spotify.com/storage-resolve/v2/files/audio',
 ]) assert(!scriptPattern.test(url), url);
 
+const adRules = moduleText.split('[URL Rewrite]')[1].split('[Header Rewrite]')[0]
+  .split('\n').filter(line => line.endsWith(' _ reject'))
+  .map(line => new RegExp(line.split(' ')[0]));
+for (const host of ['spclient.wg.spotify.com', 'guc3-spclient.spotify.com']) {
+  for (const endpoint of ['/ad-logic/prefetch', '/ads/v3/ads?slots=preroll', '/ads/v3/ads?slots=marquee']) {
+    assert(adRules.some(rule => rule.test('https://' + host + endpoint)), 'captured iOS ad request: ' + host + endpoint);
+  }
+  for (const endpoint of ['/extended-metadata/v0/extended-metadata', '/collection/v2/delta', '/playplay/v1/key/example', nebulaPath, '/ads/v3/ads-other']) {
+    assert(!adRules.some(rule => rule.test('https://' + host + endpoint)), 'business endpoint: ' + host + endpoint);
+  }
+}
+
 const cases = [
   ['GET', nebulaPath, 'AccountAttributesResponse', { accountAttributes: attributes }, result => result.accountAttributes],
   ['POST', '/user-customization-service/v1/customize', 'UcsResponseWrapper', { success: { accountAttributesSuccess: { accountAttributes: attributes } } }, result => result.success.accountAttributesSuccess.accountAttributes],
@@ -54,4 +66,4 @@ for (const [method, path, typeName, message, readAttributes] of cases) {
   assert.equal(output.ads.boolValue, false);
   assert.equal(output['future-server-attribute'].stringValue, 'keep');
 }
-console.log('PASS: Nebula GET routing, cache header coverage, account rewrite and both legacy response formats');
+console.log('PASS: Nebula GET routing, cache headers, account rewrite, legacy formats and captured iOS ad URLs');
