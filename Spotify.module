@@ -31,8 +31,10 @@
 #    先更新并启用模块，再完全退出 Spotify 后重新打开。
 #    本机两次冷启动均在约 30 秒后请求 Nebula 账户属性。
 #    在 Surge 中检查 spotify-proto 的 nebula 执行日志及响应改写记录。
-#    本机实测响应改为 premium / ads=false 后，offline.bnk 仍保存 free，
-#    客户端标题显示 Spotify Premium，账户菜单仍有“升级 Premium”。
+#    offline.bnk 同时保留旧 XML 和更新后的二进制属性表，后者已保存
+#    type=premium / catalogue=premium / ads=0。检查时需区分两份数据。
+#    本机首次刷新后标题显示 Spotify Premium，菜单仍有“升级 Premium”。
+#    再次冷启动后该菜单项消失，已落盘的账户属性得到加载。
 # ===========================================================================
 
 [URL Rewrite]
